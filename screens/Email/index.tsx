@@ -299,6 +299,25 @@ const EmailPageScreen = () => {
                         }
                       />
                     ) : null}
+                    {["partially_completed", "completed"].includes(
+                      job.status,
+                    ) && job.companyId ? (
+                      <Button
+                        type="link"
+                        name={"Report"}
+                        className="px-2 py-1 font-normal mr-3 text-xs"
+                        disabled={Boolean(busy)}
+                        variant="filled"
+                        url={`/companies/${job.companyId}/report/${job._id}`}
+                      />
+                    ) : null}
+                    <Button
+                      type="link"
+                      name={"View File"}
+                      className="px-2 py-1 font-normal mr-3 text-xs"
+                      disabled={Boolean(busy)}
+                      url={`/imports/${job._id}`}
+                    />
                   </td>
                 </tr>
               ))}

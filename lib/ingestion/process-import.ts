@@ -187,7 +187,7 @@ export async function processBufferImport(input: {
           rowCount: rowsToStore.length,
         },
       },
-      { new: true, upsert: true },
+      { upsert: true, returnDocument: "after" },
     );
 
     const rawOperations = rowsToStore.map((row) => ({
