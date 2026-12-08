@@ -6,11 +6,17 @@ import { getCompany } from "@/lib/queries/companiesQuery";
 import { getAfData, getRecords } from "@/lib/queries/recordsQuery";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import ExcelJS from "exceljs";
+import { differenceInCalendarDays, format } from "date-fns";
 
 interface ReportProps {
   companyId: string;
   recordId: string;
 }
+
+const dateConvert = (date: string) => {
+  const split = date.split("-");
+  return new Date(`20${split[2]}-${split[1]}-${split[0]}`);
+};
 
 const ReportScreen = ({ companyId, recordId }: ReportProps) => {
   const { data: company, isLoading: cLoading } = useQuery({
@@ -34,49 +40,75 @@ const ReportScreen = ({ companyId, recordId }: ReportProps) => {
     placeholderData: keepPreviousData,
   });
 
-  if (loading && isLoading) {
+  if (loading || isLoading || cLoading) {
     return <h2 className="text-2xl">Loading...</h2>;
   }
 
   const records = importRecords?.data ?? [];
 
+  const afRecord = afRecords?.data ?? [];
+
   if (records.length === 0) {
     return <h2 className="text-2xl">No Data Found</h2>;
   }
 
-  const cleanRecords = records.map(({ normalizedData }) => ({
+  const mappedRecords = records.map(({ normalizedData }) => ({
     policy_number: normalizedData["Policy Number"].replace(/[:']/g, ""),
     insurer_name: normalizedData["Co-Insurer: Insurer Name"],
     share_premium: Number(normalizedData["Share Premium"]),
     co_insurer_total_brokerage: normalizedData["Co-Insurer: Total Brokerage"],
     total_brokerage: Number(normalizedData["Total Brokerage"]),
-    r_c_date: normalizedData["R C Date"],
-    expiry_date: normalizedData["Expiry Date"],
+    r_c_date: format(normalizedData["R C Date"], "yyyy-MM-dd"),
+    expiry_date: format(normalizedData["Expiry Date"], "yyyy-MM-dd"),
   }));
 
-  const recordsWithAfData = cleanRecords.map((rec) => {
-    const afRecord = afRecords?.data.find((afRec) => {
-      const rcMatch =
-        new Date(afRec.r_c_date).getTime() === new Date(rec.r_c_date).getTime();
-      if (afRec.policy_number === rec.policy_number && rcMatch) {
-        return afRec;
-      } else if (afRec.account_name === rec.insurer_name && rcMatch) {
-        return afRec;
-      } else {
-        return null;
-      }
-    });
-    const rAmt = Number(afRecord?.total_brokerage) - rec.total_brokerage;
+  const afMappedRecords = afRecord.map((rec) => ({
+    ...rec,
+    r_c_date: format(dateConvert(rec.r_c_date), "yyyy-MM-dd"),
+    expiry_date: rec.expiry_date
+      ? format(dateConvert(rec.expiry_date), "yyyy-MM-dd")
+      : "-",
+  }));
+
+  const recordsWithAfData = mappedRecords.map((rec) => {
+    let confidence = "Not Match";
+
+    const matchingRecords = afMappedRecords.filter(
+      (afRec) =>
+        afRec.policy_number === rec.policy_number ||
+        afRec.account_name === rec.insurer_name,
+    );
+
+    const exactMatch = matchingRecords.find(
+      (afRec) => differenceInCalendarDays(afRec.r_c_date, rec.r_c_date) === 0,
+    );
+
+    const probableMatch = matchingRecords.find(
+      (afRec) =>
+        Math.abs(differenceInCalendarDays(afRec.r_c_date, rec.r_c_date)) === 1,
+    );
+
+    const afRecordClean = exactMatch ?? probableMatch;
+
+    if (exactMatch) {
+      confidence = "Exact Match";
+    } else if (probableMatch) {
+      confidence = "Probable";
+    }
+
+    const receivedAmt = Number(afRecordClean?.total_brokerage);
+    const rAmt = receivedAmt - rec.total_brokerage;
     return {
       ...rec,
       remaining: isNaN(rAmt) ? "-" : rAmt,
-      status: !afRecord
+      status: !afRecordClean
         ? "Completely Pending"
-        : Number(afRecord?.total_brokerage) === rec.total_brokerage
+        : receivedAmt === rec.total_brokerage
           ? "All Received"
-          : Number(afRecord?.total_brokerage) > rec.total_brokerage
+          : receivedAmt > rec.total_brokerage
             ? "Excess Received"
             : "Short Received",
+      confidence,
     };
   });
 
@@ -137,17 +169,11 @@ const ReportScreen = ({ companyId, recordId }: ReportProps) => {
               {Object.keys(ApiFieldMap).map((key, i) => (
                 <th
                   key={`${key}${i}`}
-                  className="text-start first:pl-8 p-4 whitespace-nowrap text-xs text-slate-400 uppercase font-semibold"
+                  className="text-start first:pl-8 last:pr-8 p-4 whitespace-nowrap text-xs text-slate-400 uppercase font-semibold"
                 >
                   {key}
                 </th>
               ))}
-              {/* <th className="text-start first:pl-8 last:pr-8 p-4 whitespace-nowrap text-xs text-slate-400 uppercase font-semibold">
-                Status
-              </th>
-              <th className="text-start first:pl-8 last:pr-8 p-4 whitespace-nowrap text-xs text-slate-400 uppercase font-semibold">
-                Remaining Amount
-              </th> */}
             </tr>
           </thead>
           <tbody>
@@ -173,20 +199,19 @@ const ReportScreen = ({ companyId, recordId }: ReportProps) => {
                     {rec.total_brokerage}
                   </td>
                   <td className="p-4 text-sm text-slate-700 font-medium whitespace-nowrap">
-                    {new Date(rec.r_c_date).toLocaleDateString("en-IN", {
-                      dateStyle: "short",
-                    })}
+                    {rec.r_c_date}
                   </td>
                   <td className="p-4 text-sm text-slate-700 font-medium whitespace-nowrap">
-                    {new Date(rec.expiry_date).toLocaleDateString("en-IN", {
-                      dateStyle: "short",
-                    })}
+                    {rec.expiry_date}
+                  </td>
+                  <td className="p-4 text-sm text-slate-700 font-medium whitespace-nowrap">
+                    {rec.remaining}
                   </td>
                   <td className="p-4 text-sm text-slate-700 font-medium whitespace-nowrap">
                     {rec.status}
                   </td>
                   <td className="pr-8 p-4 text-sm text-slate-700 font-medium whitespace-nowrap">
-                    {rec.remaining}
+                    {rec.confidence}
                   </td>
                 </tr>
               );

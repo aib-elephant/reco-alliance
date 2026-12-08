@@ -87,8 +87,9 @@ export const ApiFieldMap = {
   "Total Brokerage": "total_brokerage",
   "R C Date": "r_c_date",
   "Expiry Date": "expiry_date",
-  Status: "status",
   "Remaining Amount": "remaining",
+  Status: "status",
+  Confidence: "confidence",
 };
 
 export const CANONICAL_FIELDS = [
