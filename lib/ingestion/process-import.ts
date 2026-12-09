@@ -302,7 +302,7 @@ export async function processBufferImport(input: {
     totalRows,
     successfulRows,
     failedRows,
-    errors: errors.slice(0, 500),
+    importErrors: errors.slice(0, 500),
     status,
     completedAt: new Date(),
   });
@@ -317,6 +317,6 @@ export async function processBufferImport(input: {
     successfulRows,
     failedRows,
     status,
-    errors: errors.slice(0, 100),
+    importErrors: errors.slice(0, 100),
   };
 }

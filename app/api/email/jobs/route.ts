@@ -11,7 +11,6 @@ export async function GET() {
   await connectDB();
   const [jobs, unmatched] = await Promise.all([
     ImportJob.find({ provider: { $in: ["gmail", "microsoft"] } })
-      .select("-importErrors")
       .sort({ createdAt: -1 })
       .limit(100)
       .lean(),

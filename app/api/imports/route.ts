@@ -17,7 +17,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   await connectDB();
   const jobs = await ImportJob.find({ companyId })
-    .select("-errors")
     .sort({ createdAt: -1 })
     .limit(100)
     .lean();

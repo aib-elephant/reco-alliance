@@ -5,7 +5,10 @@ import { ProcessedEmail } from "@/models/ProcessedEmail";
 import { ImportJob } from "@/models/ImportJob";
 import { MappingConfig } from "@/models/MappingConfig";
 import { resolveCompany } from "./company-resolver";
-import { assertAttachmentSize, findAttachmentForRetry } from "./attachment.service";
+import {
+  assertAttachmentSize,
+  findAttachmentForRetry,
+} from "./attachment.service";
 import {
   saveAttachmentForRetry,
   readAttachmentForRetry,
@@ -128,7 +131,10 @@ async function ingestAttachment(
         attachmentId: attachment.id,
       },
     });
-    if (result.status === "completed" || result.status === "partially_completed") {
+    if (
+      result.status === "completed" ||
+      result.status === "partially_completed"
+    ) {
       // Cleanup failure must not turn a successfully imported job into failed.
       try {
         await clearAttachmentForRetry(String(job._id));
@@ -147,7 +153,7 @@ async function ingestAttachment(
     await ImportJob.findByIdAndUpdate(job._id, {
       status: "failed",
       completedAt: new Date(),
-      errors: [{ message: reason.slice(0, 1000) }],
+      importErrors: [{ message: reason.slice(0, 1000) }],
     });
     return "failed" as const;
   }
