@@ -190,7 +190,7 @@ const KeyMapScreen = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/80 bg-white">
-              {mappedKeys?.data.slice(0, 3).map((field) => {
+              {mappedKeys?.data.map((field) => {
                 return (
                   <tr
                     key={field._id}
