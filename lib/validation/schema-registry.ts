@@ -7,9 +7,9 @@ const InvoiceSchema = z
     // netAmount: z.coerce.number(),
     "Policy Number": z.string().trim().min(1),
     "Co-Insurer: Insurer Name": z.string().trim(),
-    "Share Premium": z.number().min(1),
-    "Co-Insurer: Total Brokerage": z.number().min(1),
-    "Total Brokerage": z.number().min(1),
+    "Share Premium": z.number(),
+    "Co-Insurer: Total Brokerage": z.number(),
+    "Total Brokerage": z.number(),
     "R C Date": z.date(),
     "Expiry Date": z.date(),
   })
