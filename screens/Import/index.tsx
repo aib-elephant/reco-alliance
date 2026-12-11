@@ -21,6 +21,7 @@ const ImportScreen = () => {
   const [message, setMessage] = useState("");
   const [review, setReview] = useState("");
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [jobStatus, setJobStatus] = useState("failed");
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<
@@ -82,6 +83,7 @@ const ImportScreen = () => {
         setMessage(
           `Import ${data.status}: ${data.successfulRows} successful rows, ${data.failedRows} failed rows.`,
         );
+        setJobStatus(data.status);
         const jobsResponse = await fetch(
           `/api/imports?companyId=${selectedCompany.value}`,
         );
@@ -183,7 +185,9 @@ const ImportScreen = () => {
               </button>
             </div>
             {message && (
-              <div className=" col-span-2 flex items-center gap-2 text-xs text-red-600 bg-red-50 border border-red-200 px-3 py-2 rounded-lg">
+              <div
+                className={`col-span-2 flex items-center gap-2 text-xs px-3 py-2 border rounded-lg ${jobStatus === "completed" ? "text-emerald-600 bg-emerald-50 border-emerald-200" : jobStatus === "partial_completed" ? "text-amber-600 bg-amber-50 border-amber-200" : "text-red-600 bg-red-50 border-red-200"}`}
+              >
                 <LuCircleAlert className="w-4 h-4 shrink-0" />
                 <span>{message}</span>
               </div>

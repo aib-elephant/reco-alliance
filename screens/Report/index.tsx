@@ -97,7 +97,7 @@ const ReportScreen = ({ companyId, recordId }: ReportProps) => {
     }
 
     const receivedAmt = Number(afRecordClean?.total_brokerage);
-    const rAmt = receivedAmt - rec.total_brokerage;
+    const rAmt = rec.total_brokerage - receivedAmt;
     return {
       ...rec,
       remaining: isNaN(rAmt) ? "-" : rAmt,
@@ -105,7 +105,7 @@ const ReportScreen = ({ companyId, recordId }: ReportProps) => {
         ? "Completely Pending"
         : receivedAmt === rec.total_brokerage
           ? "All Received"
-          : receivedAmt > rec.total_brokerage
+          : rec.total_brokerage > receivedAmt
             ? "Excess Received"
             : "Short Received",
       confidence,
