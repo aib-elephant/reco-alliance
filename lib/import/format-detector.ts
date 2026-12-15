@@ -47,11 +47,11 @@ function chooseHeaderRow(
   rows: string[][],
   preferredHeaders: string[] = [],
 ): { row: number; headers: string[] } {
-  const known = new Set(preferredHeaders.map(normalizeHeader));
+  const known = new Set(preferredHeaders.map(normalizeHeader).filter(Boolean));
 
   let best: { row: number; headers: string[]; score: number } | undefined;
 
-  rows.slice(0, 30).forEach((cells, index) => {
+  rows.forEach((cells, index) => {
     const headers = cells.map(cleanCell);
     const populated = headers.filter(Boolean);
     const normalized = populated.map(normalizeHeader);
@@ -59,18 +59,23 @@ function chooseHeaderRow(
     const uniqueCount = new Set(normalized).size;
     const knownMatches = normalized.filter((h) => known.has(h)).length;
 
-    // Prefer wide, distinctive rows containing known business headers.
+    // A real table header should contain several distinct column labels.
     const score =
-      knownMatches * 10 +
-      uniqueCount * 2 -
+      populated.length * 2 +
+      uniqueCount * 2 +
+      knownMatches * 10 -
       (populated.length - uniqueCount) * 5;
 
     if (
-      populated.length >= 2 &&
-      uniqueCount === populated.length &&
+      populated.length >= 4 &&
+      uniqueCount >= 4 &&
       (!best || score > best.score)
     ) {
-      best = { row: index + 1, headers, score };
+      best = {
+        row: index + 1,
+        headers,
+        score,
+      };
     }
   });
 
@@ -78,27 +83,40 @@ function chooseHeaderRow(
     throw new Error("Could not identify a table header row");
   }
 
-  return { row: best.row, headers: best.headers };
+  return {
+    row: best.row,
+    headers: best.headers,
+  };
 }
 
-function makeFingerprint(format: string, headers: string[]): string {
-  const normalized = headers.filter(Boolean).map(normalizeHeader);
+function makeFingerprint(headers: string[]): string {
+  const normalizedHeaders = headers
+    .map((header) => normalizeHeader(header))
+    .filter(Boolean);
 
-  if (
-    normalized.some((header) => !header) ||
-    new Set(normalized).size !== normalized.length
-  ) {
-    throw new Error("Empty or duplicate normalized column headers");
+  const counts = new Map<string, number>();
+
+  for (const header of normalizedHeaders) {
+    counts.set(header, (counts.get(header) ?? 0) + 1);
   }
 
-  // Sorting tolerates column reordering.
-  const signature = JSON.stringify({
-    algorithm: "header-set-v1",
-    format,
-    headers: [...normalized].sort(),
-  });
+  const duplicates = [...counts.entries()]
+    .filter(([, count]) => count > 1)
+    .map(([header, count]) => ({ header, count }));
 
-  return createHash("sha256").update(signature).digest("hex");
+  if (duplicates.length > 0) {
+    console.error("Duplicate headers detected:", duplicates);
+    console.error("Original headers:", headers);
+    throw new Error("Duplicate normalized column headers");
+  }
+
+  if (normalizedHeaders.length < 2) {
+    throw new Error("Not enough usable column headers");
+  }
+
+  return createHash("sha256")
+    .update([...normalizedHeaders].sort().join("|"))
+    .digest("hex");
 }
 
 function detectDelimiter(text: string): string {
@@ -134,6 +152,28 @@ function detectDelimiter(text: string): string {
   return best;
 }
 
+function getExcelRowCells(
+  sheet: ExcelJS.Worksheet,
+  rowNumber: number,
+): string[] {
+  const cells: string[] = [];
+
+  for (let colNumber = 1; colNumber <= sheet.columnCount; colNumber++) {
+    const cell = sheet.getCell(rowNumber, colNumber);
+
+    // Skip cells that belong to a merged range but aren't
+    // the top-left (master) cell.
+    if (cell.isMerged && cell.master.address !== cell.address) {
+      cells.push("");
+      continue;
+    }
+
+    cells.push(cleanCell(cell.value));
+  }
+
+  return cells;
+}
+
 export async function detectFileFormat(input: {
   fileName: string;
   buffer: Buffer;
@@ -155,9 +195,13 @@ export async function detectFileFormat(input: {
 
     const detected = chooseHeaderRow(rows, input.preferredHeaders);
 
+    const cleanedHeaders = detected.headers
+      .map((value) => cleanCell(value))
+      .filter((value) => value.trim() !== "");
+
     return {
       format: "csv",
-      fingerprint: makeFingerprint("csv", detected.headers),
+      fingerprint: makeFingerprint(cleanedHeaders),
       headerRow: detected.row,
       dataStartRow: detected.row + 1,
       delimiter,
@@ -171,18 +215,17 @@ export async function detectFileFormat(input: {
 
     let best: (DetectedFormat & { score: number }) | undefined;
 
+    let lastError: unknown;
+
     for (const sheet of workbook.worksheets) {
       const rows: string[][] = [];
 
-      for (let row = 1; row <= Math.min(sheet.rowCount, 30); row++) {
-        const worksheetRow = sheet.getRow(row);
-        const cells: string[] = [];
-
-        for (let col = 1; col <= sheet.columnCount; col++) {
-          cells.push(cleanCell(worksheetRow.getCell(col).value));
-        }
-
-        rows.push(cells);
+      for (
+        let rowNumber = 1;
+        rowNumber <= Math.min(sheet.rowCount, 30);
+        rowNumber++
+      ) {
+        rows.push(getExcelRowCells(sheet, rowNumber));
       }
 
       try {
@@ -190,10 +233,14 @@ export async function detectFileFormat(input: {
 
         const score = detected.headers.filter(Boolean).length;
 
+        const cleanedHeaders = detected.headers
+          .map((value) => cleanCell(value))
+          .filter((value) => value.trim() !== "");
+
         if (!best || score > best.score) {
           best = {
             format: "xlsx",
-            fingerprint: makeFingerprint("xlsx", detected.headers),
+            fingerprint: makeFingerprint(cleanedHeaders),
             sheetName: sheet.name,
             headerRow: detected.row,
             dataStartRow: detected.row + 1,
@@ -201,13 +248,25 @@ export async function detectFileFormat(input: {
             score,
           };
         }
-      } catch {
-        continue;
+      } catch (error) {
+        // continue;
+        lastError = error;
+
+        console.error(
+          `Excel detection failed for worksheet "${sheet.name}":`,
+          error,
+        );
       }
     }
 
     if (!best) {
-      throw new Error("No usable Excel table found");
+      throw new Error(
+        `No usable Excel table found. ${
+          lastError instanceof Error
+            ? lastError.message
+            : String(lastError ?? "No header row detected")
+        }`,
+      );
     }
 
     const { score: _score, ...result } = best;

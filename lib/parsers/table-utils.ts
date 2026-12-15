@@ -101,7 +101,7 @@ export function isPresent(value: unknown): boolean {
   return (
     value !== null &&
     value !== undefined &&
-    (typeof value !== "string" || value.trim() !== "")
+    (typeof value !== "string" || value.trim().length > 0)
   );
 }
 
@@ -112,12 +112,27 @@ export function sourceRowType(
   const populated = values
     .filter(isPresent)
     .map((value) => String(value).trim());
-  const first = populated[0]?.toLowerCase() ?? "";
-  if (/^grand\s+total\b/.test(first)) return "grand_total";
-  if (/\b(?:sub\s*total|total)\s*:?$/i.test(first)) return "subtotal";
-  const stop = new Set(stopAtLabels.map((label) => label.trim().toLowerCase()));
-  if (populated.some((value) => stop.has(value.toLowerCase())))
+
+  const normalize = (value: string) =>
+    value.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+  // Grand Total can appear in any column in merged Excel reports.
+  if (populated.some((value) => /^grandtotal\b/.test(normalize(value)))) {
+    return "grand_total";
+  }
+
+  const first = populated[0] ?? "";
+
+  if (/\b(?:sub\s*total|total)\s*:?$/i.test(first)) {
     return "subtotal";
+  }
+
+  const stop = new Set(stopAtLabels.map(normalize));
+
+  if (populated.some((value) => stop.has(normalize(value)))) {
+    return "subtotal";
+  }
+
   return "detail";
 }
 
@@ -197,11 +212,13 @@ export function buildFirstTable(
       continue;
 
     const rawData: Record<string, unknown> = {};
+
     headers.forEach((header, index) => {
       if (header) rawData[header] = values[index] ?? null;
     });
 
     const rowType = sourceRowType(values, stopAtLabels);
+
     const effectiveData = { ...rawData };
     if (rowType === "detail") {
       headers.forEach((header) => {
