@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import Link from "next/link";
 import DataTableSection from "./DataSection";
 import AddCompanyModal from "@/components/Modal/AddCompanyModal";
 import { HiOutlineUpload } from "react-icons/hi";

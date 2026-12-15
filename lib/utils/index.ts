@@ -14,3 +14,15 @@ export const avatarPalettes = [
   "bg-purple-100 text-purple-700 border-purple-200",
   "bg-rose-100 text-rose-700 border-rose-200",
 ];
+
+export const removeCompanySuffixes = (str: string) => {
+  return str
+    .replace(/\b(limited|private|ltd|pvt)\b\.?/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+};
+
+const endPattern = /(\s+\b(limited|private|ltd|pvt)\b\.?)+\s*$/gi;
+
+export const removeTrailingSuffixes = (str: string) =>
+  str.replace(endPattern, "").trim();

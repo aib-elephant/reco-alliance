@@ -1,5 +1,6 @@
 import { IconBaseProps, IconType } from "react-icons";
 import { ClassNameValue } from "tailwind-merge";
+import { af_fields } from "../import/canonical-fields";
 
 export type CreateCompany = {
   name: string;
@@ -20,21 +21,23 @@ export type Job = {
   documentType: string;
   status: string;
   totalRows: number;
+  tableCount?: number;
+  savedTableRows?: number;
   successfulRows: number;
   failedRows: number;
 };
 
 export type CreateMappedField = {
   source_field: string;
-  mapped_columns: string[];
-  deleted_keys: string;
+  mapped_columns: { key: string; companyId: string }[];
+  // deleted_keys: { key: string; companyId: string };
 };
 
 export type MappedField = {
   _id: string;
   source_field: string;
-  mapped_columns: string[];
-  deleted_keys: string[];
+  mapped_columns: { key: string; companyId: string }[];
+  deleted_keys: { key: string; companyId: string }[];
   createAt: Date;
   updatedAt: Date;
 };
@@ -77,4 +80,50 @@ export type Unmatched = {
   sender?: string;
   subject?: string;
   lastError?: string;
+};
+
+export const normalizedFields = Object.fromEntries(
+  af_fields.map((k) => [k, ""]),
+);
+
+// type normalizedDataFields = typeof normalizedFields;
+
+export type afAPIFields = {
+  policy_number: string;
+  insurer_name: string;
+  share_premium: string;
+  co_insurer_total_brokerage: string;
+  total_brokerage: string;
+  r_c_date: string;
+  expiry_date: string;
+  account_name: string;
+};
+
+export type afFieldsData = {
+  "Policy Number": string;
+  "Co-Insurer: Insurer Name": string;
+  "Share Premium": string;
+  "Co-Insurer: Total Brokerage": string;
+  "Total Brokerage": string;
+  "R C Date": string;
+  "Expiry Date": string;
+};
+
+export type ImportedRecord = {
+  _id: string;
+  companyId: string;
+  importJobId: string;
+  documentType: string;
+  recordKey: string;
+  normalizedData: afFieldsData;
+  rawData: Record<string, any>;
+  source: {
+    providerMessageId: string;
+    attachmentName: string;
+    sheetName: string;
+    tableIndex: number;
+    rowNumber: number;
+    attachmentSha256: string;
+  };
+  mappingVersion: number;
 };

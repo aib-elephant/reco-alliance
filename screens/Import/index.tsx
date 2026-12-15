@@ -21,6 +21,7 @@ const ImportScreen = () => {
   const [message, setMessage] = useState("");
   const [review, setReview] = useState("");
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [jobStatus, setJobStatus] = useState("failed");
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<
@@ -82,6 +83,7 @@ const ImportScreen = () => {
         setMessage(
           `Import ${data.status}: ${data.successfulRows} successful rows, ${data.failedRows} failed rows.`,
         );
+        setJobStatus(data.status);
         const jobsResponse = await fetch(
           `/api/imports?companyId=${selectedCompany.value}`,
         );
@@ -137,7 +139,7 @@ const ImportScreen = () => {
         </div>
       </header>
 
-      <section className="bg-white rounded-xl p-5 sm:p-6 border border-slate-200/90 shadow-sm overflow-hidden">
+      <section className="bg-white rounded-xl p-5 sm:p-6 border border-slate-200/90 overflow-hidden">
         <div>
           <form
             onSubmit={upload}
@@ -183,7 +185,9 @@ const ImportScreen = () => {
               </button>
             </div>
             {message && (
-              <div className=" col-span-2 flex items-center gap-2 text-xs text-red-600 bg-red-50 border border-red-200 px-3 py-2 rounded-lg">
+              <div
+                className={`col-span-2 flex items-center gap-2 text-xs px-3 py-2 border rounded-lg ${jobStatus === "completed" ? "text-emerald-600 bg-emerald-50 border-emerald-200" : jobStatus === "partial_completed" ? "text-amber-600 bg-amber-50 border-amber-200" : "text-red-600 bg-red-50 border-red-200"}`}
+              >
                 <LuCircleAlert className="w-4 h-4 shrink-0" />
                 <span>{message}</span>
               </div>
@@ -200,7 +204,7 @@ const ImportScreen = () => {
 
       <section
         aria-labelledby="companies-list-heading"
-        className="bg-white rounded-xl border border-slate-200/90 shadow-sm overflow-hidden"
+        className="bg-white rounded-xl border border-slate-200/90 overflow-hidden"
       >
         <div className="p-4 sm:px-6 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white">
           <div className="flex items-center gap-2.5">
@@ -316,6 +320,14 @@ const ImportScreen = () => {
                         <span className="text-sm font-medium text-slate-900">
                           {job.attachmentName}
                         </span>
+                        {job.tableCount ? (
+                          <Link
+                            className="text-xs text-blue-700 underline"
+                            href={`/imports/${job._id}`}
+                          >
+                            View original table
+                          </Link>
+                        ) : null}
                       </div>
                     </td>
 
@@ -357,6 +369,15 @@ const ImportScreen = () => {
                           <span className="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
                           Draft
                         </span>
+                      )}
+                    </td>
+
+                    <td className="py-3.5 pl-3 pr-4 sm:pr-6 whitespace-nowrap text-sm font-medium">
+                      {job.successfulRows}/{job.totalRows} mapped
+                      {job.savedTableRows !== undefined && (
+                        <div className="text-xs font-normal text-slate-500">
+                          {job.savedTableRows} source rows
+                        </div>
                       )}
                     </td>
 
