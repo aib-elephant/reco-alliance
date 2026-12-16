@@ -17,6 +17,7 @@ import { mapRow, validateRequiredFields } from "@/lib/mapping/mapping-engine";
 import { normalizeValues } from "@/lib/validation/normalize-values";
 import { validateNormalizedRecord } from "@/lib/validation/schema-registry";
 import { resolveMapping } from "@/lib/import/mapping-resolver";
+import { normalizeDate } from "../import/normalize-date";
 
 /** Bounded batches keep large workbooks from producing huge MongoDB bulk writes. */
 async function writeInBatches(
@@ -227,6 +228,8 @@ export async function processBufferImport(input: {
       if (row.rowType !== "detail") continue;
       totalRows++;
       try {
+        const dateFields = ["R C Date", "Expiry Date"];
+
         const mapped = normalizeValues(mapRow(row.effectiveData, mappings));
         const missing = validateRequiredFields(
           mapped,
@@ -235,6 +238,19 @@ export async function processBufferImport(input: {
         if (missing.length) {
           throw new Error(`Missing required fields: ${missing.join(", ")}`);
         }
+
+        for (const field of dateFields) {
+          const value = mapped[field];
+
+          if (typeof value === "string" && value.trim()) {
+            const normalized = normalizeDate(value);
+
+            if (normalized) {
+              mapped[field] = new Date(`${normalized}T00:00:00.000Z`);
+            }
+          }
+        }
+
         const normalizedData = validateNormalizedRecord(
           input.documentType,
           mapped,

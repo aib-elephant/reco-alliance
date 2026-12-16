@@ -2,9 +2,6 @@ import { z } from "zod";
 
 const InvoiceSchema = z
   .object({
-    // customerName: z.string().trim().min(1),
-    // invoiceNumber: z.string().trim().min(1),
-    // netAmount: z.coerce.number(),
     "Policy Number": z.string().trim().min(1),
     "Co-Insurer: Insurer Name": z.string().trim(),
     "Share Premium": z.number(),
