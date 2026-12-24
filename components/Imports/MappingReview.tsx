@@ -8,6 +8,7 @@ import { LuCircleAlert, LuCircleCheck } from "react-icons/lu";
 import Input from "../Ui/Input";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getMappedKeys } from "@/lib/queries/mappedKeyQuery";
+import Loader from "../Loading";
 
 type MappingDraft = {
   id: string;
@@ -191,7 +192,7 @@ export default function MappingReview({
   const unmappedHeaders = useMemo(
     () =>
       (draft?.detectedHeaders ?? []).filter(
-        (header) => !assigned.includes(header),
+        (header) => header !== "" && !assigned.includes(header),
       ),
     [draft, assigned],
   );
@@ -258,7 +259,7 @@ export default function MappingReview({
   }
 
   if (loading) {
-    return <p className="p-6 text-sm">Loading mapping review...</p>;
+    return <Loader label="Loading mapping review..." />;
   }
 
   if (!draft) {

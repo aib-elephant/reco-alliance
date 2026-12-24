@@ -1,5 +1,6 @@
 "use client";
 import Card from "@/components/Card";
+import Loader from "@/components/Loading";
 import AddFieldModal from "@/components/Modal/AddKeyMapModal";
 import PageHeading from "@/components/PageHeading";
 import Input from "@/components/Ui/Input";
@@ -118,7 +119,7 @@ const KeyMapScreen = () => {
   };
 
   if (isLoading) {
-    return <div>Loading...</div>;
+    return <Loader label="Loading table data…" />;
   }
 
   return (

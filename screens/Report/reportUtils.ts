@@ -1,0 +1,192 @@
+import { ApiFieldMap } from "@/lib/import/canonical-fields";
+import { removeTrailingSuffixes } from "@/lib/utils";
+import { differenceInCalendarDays, format, isValid, parse } from "date-fns";
+// Import ApiFieldMap and removeTrailingSuffixes from where they live in your project.
+
+const clean = (value?: string | null) => value?.replace(/[:']/g, "");
+
+/** "dd-MM-yy" -> "yyyy-MM-dd". Returns "-" for missing or bad dates instead of crashing. */
+const parseAfDate = (value?: string | null) => {
+  if (!value) return "-";
+  const date = parse(value, "dd-MM-yy", new Date());
+  return isValid(date) ? format(date, "yyyy-MM-dd") : "-";
+};
+
+const formatDate = (value: any) => {
+  if (!value) return "-";
+  const date = new Date(value);
+  return isValid(date) ? format(date, "yyyy-MM-dd") : "-";
+};
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+const mapImportRecord = ({ normalizedData: d }: any) => ({
+  policy_number: clean(d["Policy Number"]) ?? "",
+  insurer_name: d["Co-Insurer: Insurer Name"],
+  share_premium: Number(d["Share Premium"]),
+  co_insurer_total_brokerage: d["Co-Insurer: Total Brokerage"],
+  total_brokerage: Number(d["Total Brokerage"]),
+  r_c_date: formatDate(d["R C Date"]),
+  expiry_date: formatDate(d["Expiry Date"]),
+  endorsement_number: clean(d["Endorsements: Endorsement Number"]),
+  invoice_date: format(d.invoice_date, "dd-MM-yyyy"),
+});
+
+/** Keeps this insurer's current-year AF records, grouped by R C date. */
+const indexAfRecords = (afRecords: any[], companyName?: string) => {
+  const name = companyName?.toLowerCase();
+  const year = String(new Date().getFullYear());
+  const byDate = new Map<string, any[]>();
+
+  for (const rec of afRecords) {
+    if (rec.insurer_name?.toLowerCase() !== name) continue;
+    if (!parseAfDate(rec.transaction_date).startsWith(year)) continue;
+
+    const date = parseAfDate(rec.r_c_date);
+    if (date === "-") continue;
+
+    const net_premium = rec.net_premium?.replace("INR", "").trim();
+    const entry = {
+      ...rec,
+      accountKey: removeTrailingSuffixes(rec.account_name ?? ""),
+      net_premium,
+    };
+    const bucket = byDate.get(date);
+    if (bucket) bucket.push(entry);
+    else byDate.set(date, [entry]);
+  }
+
+  return byDate;
+};
+
+const getStatus = (expected: number, received: number) => {
+  if (round2(expected) === round2(received)) return "All Received";
+  return expected > received ? "Excess Received" : "Short Received";
+};
+
+export const buildReportRows = (
+  importRecords: any[],
+  afRecords: any[],
+  companyName?: string,
+) => {
+  const afByDate = indexAfRecords(afRecords, companyName);
+
+  return importRecords.map((raw) => {
+    const rec = mapImportRecord(raw);
+    const accountKey = removeTrailingSuffixes(rec.insurer_name ?? "");
+
+    let match: any;
+    let matchedOn: string[] = [];
+
+    // Only AF records with the same R C date can be a match
+    for (const af of afByDate.get(rec.r_c_date) ?? []) {
+      const columns: string[] = [];
+      const share_premium = af.net_premium
+        ?.toLowerCase()
+        ?.replace("inr", "")
+        ?.replace(/,/g, "")
+        ?.trim();
+
+      if (rec.policy_number && af.policy_number === rec.policy_number) {
+        columns.push("Policy Number");
+      } else if (
+        rec.endorsement_number &&
+        af.endorsement_number === rec.endorsement_number
+      ) {
+        columns.push("Endorsement Number");
+      } else if (accountKey && af.accountKey === accountKey) {
+        columns.push("Account Name");
+
+        if (
+          differenceInCalendarDays(af.transaction_date, rec.invoice_date) <= 31
+        )
+          columns.push("Transaction Date");
+
+        if (Math.round(Number(share_premium)) === Number(rec.share_premium))
+          columns.push("Share Premium");
+      }
+
+      if (columns.length) {
+        match = af;
+        matchedOn = [...columns, "R C Date"];
+        break;
+      }
+    }
+
+    const received = match ? Number(match.total_brokerage) : NaN;
+    const hasAmount = !Number.isNaN(received);
+
+    return {
+      ...rec,
+      af_brokerage: hasAmount ? received : "-",
+      remaining: hasAmount ? round2(received - rec.total_brokerage) : "-",
+      status: match
+        ? getStatus(rec.total_brokerage, received)
+        : "Completely Pending",
+      confidence:
+        match &&
+        (matchedOn.includes("Policy Number") ||
+          matchedOn.includes("Endorsement Number"))
+          ? "Exact Match"
+          : match
+            ? "Probable Match"
+            : "Not Match",
+      matchedOn,
+    };
+  });
+};
+
+export type ReportRow = ReturnType<typeof buildReportRows>[number];
+
+export const XLSX_TYPE =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+export const buildWorkbookBuffer = async (rows: ReportRow[]) => {
+  // Loaded only when someone exports, so the page bundle stays small
+  const { default: ExcelJS } = await import("exceljs");
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet("Report");
+
+  sheet.columns = Object.entries(ApiFieldMap).map(([header, key]) => ({
+    header,
+    key: key as string,
+    width: 30,
+  }));
+  sheet.addRows(rows);
+
+  const headerRow = sheet.getRow(1);
+  headerRow.font = { bold: true };
+  headerRow.fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FFD9E1F2" },
+  };
+
+  const side = { style: "thin" as const, color: { argb: "FFD4D4D4" } };
+
+  sheet.getColumn(8).eachCell(function (cell, rawNumber) {
+    if (rawNumber === 1) return;
+
+    cell.fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: "FFF1F5F9" },
+    };
+    cell.border = { top: side, bottom: side, left: side, right: side };
+  });
+
+  return (await workbook.xlsx.writeBuffer()) as ArrayBuffer;
+};
+
+export const reportFilename = (companyName = "company") =>
+  `${companyName.toLowerCase().replaceAll(" ", "_")}_report_${Date.now()}.xlsx`;
+
+export const arrayBufferToBase64 = (buffer: ArrayBuffer) => {
+  const bytes = new Uint8Array(buffer);
+  const chunk = 0x8000;
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+};

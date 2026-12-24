@@ -182,6 +182,7 @@ export async function resolveMapping(input: {
             "Share Premium",
             "Co-Insurer: Total Brokerage",
             "Total Brokerage",
+            "Endorsements: Endorsement Number",
           ]
         : []),
   });

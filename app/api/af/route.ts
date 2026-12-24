@@ -22,18 +22,19 @@ export async function GET() {
       trim: true,
     });
 
-    const requiredRecords = records
-      .filter((rc: any) => !!rc["Policy Number"])
-      .map((rc: any) => ({
-        policy_number: rc["Policy Number"],
-        insurer_name: rc["Co-Insurer: Insurer Name"],
-        share_premium: rc["Share Premium"],
-        co_insurer_total_brokerage: rc["Co-Insurer: Total Brokerage"],
-        total_brokerage: rc["Total Brokerage"],
-        r_c_date: rc["R C Date"],
-        expiry_date: rc["Expiry Date"],
-        account_name: rc["Policy: Opportunity: Account Name: Account Name"],
-      }));
+    const requiredRecords = records.map((rc: any) => ({
+      policy_number: rc["Policy Number"],
+      insurer_name: rc["Co-Insurer: Insurer Name"],
+      share_premium: rc["Share Premium"],
+      co_insurer_total_brokerage: rc["Co-Insurer: Total Brokerage"],
+      total_brokerage: rc["Total Brokerage"],
+      r_c_date: rc["R C Date"],
+      transaction_date: rc["Transaction Date"],
+      expiry_date: rc["Expiry Date"],
+      account_name: rc["Policy: Opportunity: Account Name: Account Name"],
+      endorsement_number: rc["Endorsements: Endorsement Number"],
+      net_premium: rc["Net Premium"],
+    }));
 
     return NextResponse.json(
       { success: true, data: requiredRecords },

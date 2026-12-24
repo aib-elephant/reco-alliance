@@ -97,6 +97,8 @@ export type afAPIFields = {
   r_c_date: string;
   expiry_date: string;
   account_name: string;
+  transaction_date: string;
+  endorsement_number: string;
 };
 
 export type afFieldsData = {
@@ -107,6 +109,8 @@ export type afFieldsData = {
   "Total Brokerage": string;
   "R C Date": string;
   "Expiry Date": string;
+  "Endorsements: Endorsement Number": string;
+  invoice_date: string | Date;
 };
 
 export type ImportedRecord = {

@@ -9,6 +9,7 @@ const InvoiceSchema = z
     "Total Brokerage": z.number(),
     "R C Date": z.date(),
     "Expiry Date": z.date(),
+    "Endorsements: Endorsement Number": z.string().trim().min(1),
   })
   .loose();
 

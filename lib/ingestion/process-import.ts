@@ -270,7 +270,12 @@ export async function processBufferImport(input: {
               $set: {
                 companyId: company._id,
                 documentType: input.documentType.toLowerCase(),
-                normalizedData,
+                normalizedData: {
+                  ...normalizedData,
+                  invoice_date: new Date(
+                    `${normalizeDate(row.rawData["Invoice Date"])}T00:00:00.000Z`,
+                  ),
+                },
                 rawData: row.rawData,
                 mappingVersion: mapping.version,
                 source: {

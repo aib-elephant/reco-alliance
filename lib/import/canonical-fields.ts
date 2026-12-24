@@ -80,13 +80,17 @@ export const af_fields = [
 // export const CANONICAL_FIELDS = AF_FIELDS.map(af => ({key: af, label: af}));
 
 export const ApiFieldMap = {
+  "Invoice Date": "invoice_date",
   "Policy Number": "policy_number",
-  "Co-Insurer: Insurer Name": "insurer_name",
-  "Share Premium": "share_premium",
-  "Co-Insurer: Total Brokerage": "co_insurer_total_brokerage",
-  "Total Brokerage": "total_brokerage",
+  "Endorsement Number": "endorsement_number",
   "R C Date": "r_c_date",
   "Expiry Date": "expiry_date",
+  // "Co-Insurer: Insurer Name": "insurer_name",
+  "Account Name": "insurer_name",
+  "Share Premium": "share_premium",
+  "Co-Insurer: Total Brokerage": "co_insurer_total_brokerage",
+  "AF Total Brokerage": "af_brokerage",
+  "Total Brokerage": "total_brokerage",
   "Remaining Amount": "remaining",
   Status: "status",
   Confidence: "confidence",
@@ -100,6 +104,10 @@ export const CANONICAL_FIELDS = [
   { key: "Total Brokerage", label: "Total Brokerage" },
   { key: "R C Date", label: "R C Date" },
   { key: "Expiry Date", label: "Expiry Date" },
+  {
+    key: "Endorsements: Endorsement Number",
+    label: "Endorsements: Endorsement Number",
+  },
 ] as const;
 
 export const CANONICAL_FIELD_KEYS = CANONICAL_FIELDS.map((field) => field.key);

@@ -25,4 +25,4 @@ export const removeCompanySuffixes = (str: string) => {
 const endPattern = /(\s+\b(limited|private|ltd|pvt)\b\.?)+\s*$/gi;
 
 export const removeTrailingSuffixes = (str: string) =>
-  str.replace(endPattern, "").trim();
+  str.toLowerCase().replace(endPattern, "").trim();
