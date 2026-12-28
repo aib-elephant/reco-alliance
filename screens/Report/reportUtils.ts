@@ -29,7 +29,7 @@ const mapImportRecord = ({ normalizedData: d }: any) => ({
   r_c_date: formatDate(d["R C Date"]),
   expiry_date: formatDate(d["Expiry Date"]),
   endorsement_number: clean(d["Endorsements: Endorsement Number"]),
-  invoice_date: format(d.invoice_date, "dd-MM-yyyy"),
+  invoice_date: format(d.invoice_date, "yyyy-MM-dd"),
 });
 
 /** Keeps this insurer's current-year AF records, grouped by R C date. */
@@ -89,6 +89,15 @@ export const buildReportRows = (
 
       if (rec.policy_number && af.policy_number === rec.policy_number) {
         columns.push("Policy Number");
+        const dateDiff = differenceInCalendarDays(
+          parseAfDate(af.transaction_date),
+          rec.invoice_date,
+        );
+
+        if (dateDiff >= 0 && dateDiff <= 31) {
+          console.log(af);
+          columns.push("Transaction Date");
+        }
       } else if (
         rec.endorsement_number &&
         af.endorsement_number === rec.endorsement_number
@@ -96,11 +105,15 @@ export const buildReportRows = (
         columns.push("Endorsement Number");
       } else if (accountKey && af.accountKey === accountKey) {
         columns.push("Account Name");
+        const dateDiff = differenceInCalendarDays(
+          parseAfDate(af.transaction_date),
+          rec.invoice_date,
+        );
 
-        if (
-          differenceInCalendarDays(af.transaction_date, rec.invoice_date) <= 31
-        )
-          columns.push("Transaction Date");
+        // if (dateDiff > 0 && dateDiff <= 45) {
+        //   console.log(af);
+        //   columns.push("Transaction Date");
+        // }
 
         if (Math.round(Number(share_premium)) === Number(rec.share_premium))
           columns.push("Share Premium");
