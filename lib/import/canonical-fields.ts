@@ -94,6 +94,7 @@ export const ApiFieldMap = {
   "Remaining Amount": "remaining",
   Status: "status",
   Confidence: "confidence",
+  "AF Data Match": "matchedOn",
 };
 
 export const CANONICAL_FIELDS = [

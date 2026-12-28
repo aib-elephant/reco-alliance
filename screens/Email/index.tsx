@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { HiOutlineRefresh } from "react-icons/hi";
 import { MdOutlineAttachEmail, MdOutlineRefresh } from "react-icons/md";
 import { BsEnvelopeSlash } from "react-icons/bs";
+import JobsRow from "./JobsRow";
 
 const EmailPageScreen = () => {
   const [connections, setConnections] = useState<Connection[]>([]);
@@ -247,7 +248,7 @@ const EmailPageScreen = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/80 bg-white">
-              {jobs.map((job) => (
+              {/* {jobs.map((job) => (
                 <tr
                   key={job._id}
                   className="hover:bg-slate-50/80 transition-colors group"
@@ -320,6 +321,9 @@ const EmailPageScreen = () => {
                     />
                   </td>
                 </tr>
+              ))} */}
+              {jobs.map((job) => (
+                <JobsRow key={job._id} job={job} action={action} busy={busy} />
               ))}
             </tbody>
           </table>

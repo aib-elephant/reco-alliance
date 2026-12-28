@@ -64,6 +64,13 @@ const getStatus = (expected: number, received: number) => {
   return expected > received ? "Excess Received" : "Short Received";
 };
 
+type MatchCandidate<T> = {
+  af: T;
+  priority: number;
+  matchedOn: string[];
+  dateDiff: number;
+};
+
 export const buildReportRows = (
   importRecords: any[],
   afRecords: any[],
@@ -78,55 +85,90 @@ export const buildReportRows = (
     let match: any;
     let matchedOn: string[] = [];
 
+    const matches: MatchCandidate<
+      typeof afByDate extends Map<any, (infer T)[]> ? T : never
+    >[] = [];
+
     // Only AF records with the same R C date can be a match
     for (const af of afByDate.get(rec.r_c_date) ?? []) {
       const columns: string[] = [];
-      const share_premium = af.net_premium
-        ?.toLowerCase()
-        ?.replace("inr", "")
-        ?.replace(/,/g, "")
-        ?.trim();
 
-      if (rec.policy_number && af.policy_number === rec.policy_number) {
-        columns.push("Policy Number");
-        const dateDiff = differenceInCalendarDays(
-          parseAfDate(af.transaction_date),
-          rec.invoice_date,
-        );
+      const sharePremium = Number(af.net_premium?.replace(/,/g, "") ?? 0);
 
-        if (dateDiff >= 0 && dateDiff <= 31) {
-          console.log(af);
-          columns.push("Transaction Date");
-        }
-      } else if (
-        rec.endorsement_number &&
-        af.endorsement_number === rec.endorsement_number
-      ) {
-        columns.push("Endorsement Number");
-      } else if (accountKey && af.accountKey === accountKey) {
+      const afDate = parseAfDate(af.transaction_date);
+
+      const dateDiff = differenceInCalendarDays(rec.invoice_date, afDate);
+
+      const validDate = dateDiff >= 0 && dateDiff <= 31;
+
+      const policyMatch =
+        !!rec.policy_number && af.policy_number === rec.policy_number;
+
+      const endorsementMatch =
+        !!rec.endorsement_number &&
+        af.endorsement_number === rec.endorsement_number;
+
+      const accountMatch = !!accountKey && af.accountKey === accountKey;
+
+      const premiumMatch =
+        Number.isFinite(sharePremium) &&
+        Math.round(sharePremium) === rec.share_premium;
+
+      if (policyMatch) columns.push("Policy Number");
+
+      if (endorsementMatch) columns.push("Endorsement Number");
+
+      if (accountMatch) {
         columns.push("Account Name");
-        const dateDiff = differenceInCalendarDays(
-          parseAfDate(af.transaction_date),
-          rec.invoice_date,
-        );
 
-        // if (dateDiff > 0 && dateDiff <= 45) {
-        //   console.log(af);
-        //   columns.push("Transaction Date");
-        // }
-
-        if (Math.round(Number(share_premium)) === Number(rec.share_premium))
+        if (premiumMatch) {
           columns.push("Share Premium");
+        }
       }
 
-      if (columns.length) {
-        match = af;
-        matchedOn = [...columns, "R C Date"];
-        break;
+      if (validDate) {
+        columns.push("Transaction Date");
       }
+
+      if (!columns.length) continue;
+
+      let priority = Infinity;
+
+      if (policyMatch) {
+        priority = validDate ? 1 : 4;
+      }
+
+      if (endorsementMatch) {
+        priority = Math.min(priority, validDate ? 2 : 5);
+      }
+
+      if (accountMatch) {
+        priority = Math.min(priority, premiumMatch && validDate ? 3 : 6);
+      }
+
+      matches.push({
+        af,
+        priority,
+        matchedOn: [...columns, "R C Date"],
+        dateDiff,
+      });
     }
 
-    const received = match ? Number(match.total_brokerage) : NaN;
+    matches.sort(
+      (a, b) =>
+        a.priority - b.priority ||
+        a.matchedOn.length - b.matchedOn.length ||
+        Math.abs(a.dateDiff) - Math.abs(b.dateDiff),
+    );
+
+    const bestMatch = matches[0];
+
+    if (bestMatch) {
+      match = bestMatch.af;
+      matchedOn = bestMatch.matchedOn;
+    }
+
+    const received = match ? Math.round(Number(match.total_brokerage)) : NaN;
     const hasAmount = !Number.isNaN(received);
 
     return {
@@ -177,7 +219,7 @@ export const buildWorkbookBuffer = async (rows: ReportRow[]) => {
 
   const side = { style: "thin" as const, color: { argb: "FFD4D4D4" } };
 
-  sheet.getColumn(8).eachCell(function (cell, rawNumber) {
+  sheet.getColumn(9).eachCell(function (cell, rawNumber) {
     if (rawNumber === 1) return;
 
     cell.fill = {

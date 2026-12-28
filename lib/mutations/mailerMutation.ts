@@ -5,3 +5,9 @@ export const sendReportEmail = (data: any) =>
     method: "POST",
     data,
   });
+
+export const updateJob = (id: string, data: any) =>
+  api(`/api/email/jobs/${id}`, {
+    method: "PUT",
+    data,
+  });

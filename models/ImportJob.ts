@@ -36,6 +36,7 @@ const ImportJobSchema = new Schema(
     totalRows: { type: Number, default: 0 },
     successfulRows: { type: Number, default: 0 },
     failedRows: { type: Number, default: 0 },
+    isMailSend: { type: Boolean, default: false },
     importErrors: [
       {
         rowNumber: Number,

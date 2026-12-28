@@ -73,6 +73,7 @@ export type EmailJob = {
   mappingConfigId?: string;
   successfulRows: number;
   failedRows: number;
+  isMailSend: boolean;
   createdAt: string;
 };
 export type Unmatched = {
