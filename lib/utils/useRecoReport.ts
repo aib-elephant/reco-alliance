@@ -67,7 +67,7 @@ export function useRecoReport({
 
       return sendReportEmail({
         to,
-        subject: "RECO Report",
+        subject: `${companyName} - RECO Report`,
         html: "<p>Hi,</p><p>Please find the RECO report attached.</p>",
         attachments: [
           {

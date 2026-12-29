@@ -46,10 +46,19 @@ const indexAfRecords = (afRecords: any[], companyName?: string) => {
     if (date === "-") continue;
 
     const net_premium = rec.net_premium?.replace("INR", "").trim();
+    const share_premium = rec.share_premium?.replace("INR", "").trim();
+    const new_brokerage_amount = rec.new_brokerage_amount
+      ?.replace("INR", "")
+      .trim()
+      .replace(/,/g, "");
     const entry = {
       ...rec,
       accountKey: removeTrailingSuffixes(rec.account_name ?? ""),
       net_premium,
+      share_premium,
+      new_brokerage_amount,
+      r_c_date: parseAfDate(rec.r_c_date),
+      transaction_date: parseAfDate(rec.transaction_date),
     };
     const bucket = byDate.get(date);
     if (bucket) bucket.push(entry);
@@ -93,9 +102,11 @@ export const buildReportRows = (
     for (const af of afByDate.get(rec.r_c_date) ?? []) {
       const columns: string[] = [];
 
-      const sharePremium = Number(af.net_premium?.replace(/,/g, "") ?? 0);
+      const sharePremium = Number(af.share_premium?.replace(/,/g, "") ?? 0);
 
-      const afDate = parseAfDate(af.transaction_date);
+      const netPremium = Number(af.net_premium?.replace(/,/g, "") ?? 0);
+
+      const afDate = af.transaction_date;
 
       const dateDiff = differenceInCalendarDays(rec.invoice_date, afDate);
 
@@ -111,6 +122,10 @@ export const buildReportRows = (
       const accountMatch = !!accountKey && af.accountKey === accountKey;
 
       const premiumMatch =
+        Number.isFinite(netPremium) &&
+        Math.round(netPremium) === rec.share_premium;
+
+      const sharePremiumMatch =
         Number.isFinite(sharePremium) &&
         Math.round(sharePremium) === rec.share_premium;
 
@@ -122,6 +137,10 @@ export const buildReportRows = (
         columns.push("Account Name");
 
         if (premiumMatch) {
+          columns.push("Net Premium");
+        }
+
+        if (sharePremiumMatch) {
           columns.push("Share Premium");
         }
       }
@@ -143,7 +162,10 @@ export const buildReportRows = (
       }
 
       if (accountMatch) {
-        priority = Math.min(priority, premiumMatch && validDate ? 3 : 6);
+        priority = Math.min(
+          priority,
+          (premiumMatch || sharePremiumMatch) && validDate ? 3 : 6,
+        );
       }
 
       matches.push({
@@ -168,24 +190,44 @@ export const buildReportRows = (
       matchedOn = bestMatch.matchedOn;
     }
 
-    const received = match ? Math.round(Number(match.total_brokerage)) : NaN;
+    const received = match
+      ? Math.round(Number(match.new_brokerage_amount))
+      : NaN;
     const hasAmount = !Number.isNaN(received);
+
+    const afSharePremium = match
+      ? Number(match.share_premium?.replace(/,/g, "") ?? 0)
+      : NaN;
+
+    const afNetPremium = match
+      ? Number(match.net_premium?.replace(/,/g, "") ?? 0)
+      : NaN;
 
     return {
       ...rec,
-      af_brokerage: hasAmount ? received : "-",
+      af_transaction_date: match?.transaction_date ?? "-",
+      af_policy_number: match?.policy_number ?? "-",
+      af_endorsement_number: match?.endorsement_number ?? "-",
+      af_account_name: match?.account_name ?? "-",
+      af_r_c_date: match?.r_c_date ?? "-",
+      af_share_premium: Math.round(afSharePremium),
+      af_net_premium: Math.round(afNetPremium),
+      af_new_brokerage_amount: hasAmount ? received : "-",
+      af_brokerage: match ? Math.round(match.total_brokerage) : "-",
       remaining: hasAmount ? round2(received - rec.total_brokerage) : "-",
       status: match
         ? getStatus(rec.total_brokerage, received)
         : "Completely Pending",
       confidence:
-        match &&
-        (matchedOn.includes("Policy Number") ||
-          matchedOn.includes("Endorsement Number"))
-          ? "Exact Match"
-          : match
-            ? "Probable Match"
-            : "Not Match",
+        rec.total_brokerage < 0
+          ? "Not Match"
+          : match &&
+              (matchedOn.includes("Policy Number") ||
+                matchedOn.includes("Endorsement Number"))
+            ? "Exact Match"
+            : match
+              ? "Probable Match"
+              : "Not Match",
       matchedOn,
     };
   });

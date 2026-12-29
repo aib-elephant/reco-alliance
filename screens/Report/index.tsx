@@ -81,7 +81,7 @@ const ReportScreen = ({ companyId, recordId }: ReportProps) => {
               {columns.map(([label]) => (
                 <th
                   key={label}
-                  className={`${thClass} ${label === "AF Total Brokerage" && "bg-slate-100"}`}
+                  className={`${thClass} ${label.includes("AF") && !label.includes("AF Data Match") && "bg-slate-100"}`}
                 >
                   {label}
                 </th>
@@ -110,7 +110,7 @@ const ReportScreen = ({ companyId, recordId }: ReportProps) => {
                   ) : (
                     <td
                       key={label}
-                      className={`${tdClass} ${label === "AF Total Brokerage" && "bg-slate-100"}`}
+                      className={`${tdClass} ${label.includes("AF") && "bg-slate-100"}`}
                     >
                       {(row as any)[field] ?? "-"}
                     </td>
