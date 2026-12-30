@@ -40,9 +40,10 @@ const indexAfRecords = (afRecords: any[], companyName?: string) => {
 
   for (const rec of afRecords) {
     if (rec.insurer_name?.toLowerCase() !== name) continue;
-    if (!parseAfDate(rec.transaction_date).startsWith(year)) continue;
+    if (!parseAfDate(rec.r_c_date).startsWith(year)) continue;
 
     const date = parseAfDate(rec.r_c_date);
+    const accountKey = removeTrailingSuffixes(rec.account_name);
     if (date === "-") continue;
 
     const net_premium = rec.net_premium?.replace("INR", "").trim();
@@ -53,16 +54,16 @@ const indexAfRecords = (afRecords: any[], companyName?: string) => {
       .replace(/,/g, "");
     const entry = {
       ...rec,
-      accountKey: removeTrailingSuffixes(rec.account_name ?? ""),
+      accountKey,
       net_premium,
       share_premium,
       new_brokerage_amount,
       r_c_date: parseAfDate(rec.r_c_date),
       transaction_date: parseAfDate(rec.transaction_date),
     };
-    const bucket = byDate.get(date);
+    const bucket = byDate.get(accountKey);
     if (bucket) bucket.push(entry);
-    else byDate.set(date, [entry]);
+    else byDate.set(accountKey, [entry]);
   }
 
   return byDate;
@@ -78,6 +79,7 @@ type MatchCandidate<T> = {
   priority: number;
   matchedOn: string[];
   dateDiff: number;
+  brokerageDifference: number;
 };
 
 export const buildReportRows = (
@@ -99,12 +101,16 @@ export const buildReportRows = (
     >[] = [];
 
     // Only AF records with the same R C date can be a match
-    for (const af of afByDate.get(rec.r_c_date) ?? []) {
+    for (const af of afByDate.get(accountKey) ?? []) {
       const columns: string[] = [];
 
       const sharePremium = Number(af.share_premium?.replace(/,/g, "") ?? 0);
 
       const netPremium = Number(af.net_premium?.replace(/,/g, "") ?? 0);
+
+      const newBrokerage = Number(af.new_brokerage_amount ?? 0);
+
+      const brokerageDifference = Math.abs(newBrokerage - rec.total_brokerage);
 
       const afDate = af.transaction_date;
 
@@ -119,29 +125,40 @@ export const buildReportRows = (
         !!rec.endorsement_number &&
         af.endorsement_number === rec.endorsement_number;
 
-      const accountMatch = !!accountKey && af.accountKey === accountKey;
+      // const accountMatch = !!accountKey && af.accountKey === accountKey;
+
+      const rcDateMatch = af.r_c_date === rec.r_c_date;
 
       const premiumMatch =
-        Number.isFinite(netPremium) &&
-        Math.round(netPremium) === rec.share_premium;
+        (Number.isFinite(netPremium) &&
+          Math.round(netPremium) === rec.share_premium) ||
+        Math.abs(Math.round(netPremium) - rec.share_premium) === 1;
 
       const sharePremiumMatch =
         Number.isFinite(sharePremium) &&
         Math.round(sharePremium) === rec.share_premium;
 
+      const brokerageMatch =
+        Number.isFinite(newBrokerage) &&
+        Number.isFinite(rec.total_brokerage) &&
+        newBrokerage >= 0 &&
+        rec.total_brokerage >= 0;
+
       if (policyMatch) columns.push("Policy Number");
 
       if (endorsementMatch) columns.push("Endorsement Number");
 
-      if (accountMatch) {
-        columns.push("Account Name");
+      if (rcDateMatch) {
+        columns.push("R C Date");
 
         if (premiumMatch) {
           columns.push("Net Premium");
+        } else if (sharePremiumMatch) {
+          columns.push("Share Premium");
         }
 
-        if (sharePremiumMatch) {
-          columns.push("Share Premium");
+        if (brokerageMatch) {
+          columns.push("Closest New Brokerage Amount");
         }
       }
 
@@ -161,29 +178,36 @@ export const buildReportRows = (
         priority = Math.min(priority, validDate ? 2 : 5);
       }
 
-      if (accountMatch) {
+      if (rcDateMatch) {
         priority = Math.min(
           priority,
           (premiumMatch || sharePremiumMatch) && validDate ? 3 : 6,
         );
+
+        if (brokerageMatch) {
+          priority = Math.min(priority, 7);
+        }
       }
 
       matches.push({
         af,
         priority,
-        matchedOn: [...columns, "R C Date"],
+        matchedOn: [...columns, "Account Name"],
         dateDiff,
+        brokerageDifference,
       });
     }
 
     matches.sort(
       (a, b) =>
         a.priority - b.priority ||
-        a.matchedOn.length - b.matchedOn.length ||
+        a.brokerageDifference - b.brokerageDifference ||
         Math.abs(a.dateDiff) - Math.abs(b.dateDiff),
     );
 
     const bestMatch = matches[0];
+
+    console.log(matchedOn, bestMatch);
 
     if (bestMatch) {
       match = bestMatch.af;
