@@ -112,7 +112,7 @@ const ReportScreen = ({ companyId, recordId }: ReportProps) => {
                       key={label}
                       className={`${tdClass} ${label.includes("AF") && "bg-slate-100"}`}
                     >
-                      {(row as any)[field] ?? "-"}
+                      {(row as any)[field] ?? ""}
                     </td>
                   ),
                 )}

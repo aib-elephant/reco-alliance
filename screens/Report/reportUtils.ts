@@ -102,6 +102,8 @@ export const buildReportRows = (
 
     // Only AF records with the same R C date can be a match
     for (const af of afByDate.get(accountKey) ?? []) {
+      if (rec.share_premium < 0 || rec.total_brokerage < 0) continue;
+
       const columns: string[] = [];
 
       const sharePremium = Number(af.share_premium?.replace(/,/g, "") ?? 0);
@@ -109,6 +111,8 @@ export const buildReportRows = (
       const netPremium = Number(af.net_premium?.replace(/,/g, "") ?? 0);
 
       const newBrokerage = Number(af.new_brokerage_amount ?? 0);
+
+      const totalBrokerage = Number(af.total_brokerage ?? 0);
 
       const brokerageDifference = Math.abs(newBrokerage - rec.total_brokerage);
 
@@ -135,13 +139,20 @@ export const buildReportRows = (
         Math.abs(Math.round(netPremium) - rec.share_premium) === 1;
 
       const sharePremiumMatch =
-        Number.isFinite(sharePremium) &&
-        Math.round(sharePremium) === rec.share_premium;
+        (Number.isFinite(sharePremium) &&
+          Math.round(sharePremium) === rec.share_premium) ||
+        Math.abs(Math.round(sharePremium) - rec.share_premium) === 1;
 
       const brokerageMatch =
         Number.isFinite(newBrokerage) &&
         Number.isFinite(rec.total_brokerage) &&
         newBrokerage >= 0 &&
+        rec.total_brokerage >= 0;
+
+      const totalBrokerageMatch =
+        Number.isFinite(totalBrokerage) &&
+        Number.isFinite(rec.total_brokerage) &&
+        totalBrokerage >= 0 &&
         rec.total_brokerage >= 0;
 
       if (policyMatch) columns.push("Policy Number");
@@ -159,6 +170,8 @@ export const buildReportRows = (
 
         if (brokerageMatch) {
           columns.push("Closest New Brokerage Amount");
+        } else if (totalBrokerageMatch) {
+          columns.push("Closest Total Brokerage");
         }
       }
 
@@ -186,6 +199,8 @@ export const buildReportRows = (
 
         if (brokerageMatch) {
           priority = Math.min(priority, 7);
+        } else if (totalBrokerage) {
+          priority = Math.min(priority, 7);
         }
       }
 
@@ -207,16 +222,12 @@ export const buildReportRows = (
 
     const bestMatch = matches[0];
 
-    console.log(matchedOn, bestMatch);
-
     if (bestMatch) {
       match = bestMatch.af;
       matchedOn = bestMatch.matchedOn;
     }
 
-    const received = match
-      ? Math.round(Number(match.new_brokerage_amount))
-      : NaN;
+    const received = match ? Number(match.new_brokerage_amount) : NaN;
     const hasAmount = !Number.isNaN(received);
 
     const afSharePremium = match
@@ -229,6 +240,9 @@ export const buildReportRows = (
 
     return {
       ...rec,
+      af_opportunity_process_name: match?.opportunity_process_name,
+      af_endorsement_case_number: match?.endorsement_case_number,
+      af_installment_name: match?.installment_name,
       af_transaction_date: match?.transaction_date ?? "-",
       af_policy_number: match?.policy_number ?? "-",
       af_endorsement_number: match?.endorsement_number ?? "-",
@@ -239,11 +253,14 @@ export const buildReportRows = (
       af_new_brokerage_amount: hasAmount ? received : "-",
       af_brokerage: match ? Math.round(match.total_brokerage) : "-",
       remaining: hasAmount ? round2(received - rec.total_brokerage) : "-",
-      status: match
-        ? getStatus(rec.total_brokerage, received)
-        : "Completely Pending",
+      status:
+        rec.share_premium < 0 || rec.total_brokerage < 0
+          ? "Negative Invoice Amount"
+          : match
+            ? getStatus(rec.total_brokerage, received)
+            : "Completely Pending",
       confidence:
-        rec.total_brokerage < 0
+        rec.share_premium < 0 || rec.total_brokerage < 0
           ? "Not Match"
           : match &&
               (matchedOn.includes("Policy Number") ||
@@ -285,16 +302,49 @@ export const buildWorkbookBuffer = async (rows: ReportRow[]) => {
 
   const side = { style: "thin" as const, color: { argb: "FFD4D4D4" } };
 
-  sheet.getColumn(9).eachCell(function (cell, rawNumber) {
-    if (rawNumber === 1) return;
+  [
+    "af_opportunity_process_name",
+    "af_endorsement_case_number",
+    "af_installment_name",
+    "af_transaction_date",
+    "af_policy_number",
+    "af_endorsement_number",
+    "af_account_name",
+    "af_r_c_date",
+    "af_share_premium",
+    "af_net_premium",
+    "af_new_brokerage_amount",
+    "af_total_brokerage",
+  ].forEach((key) => {
+    const column = sheet?.columns?.find((col) => col.key === key) as any;
 
-    cell.fill = {
-      type: "pattern",
-      pattern: "solid",
-      fgColor: { argb: "FFF1F5F9" },
-    };
-    cell.border = { top: side, bottom: side, left: side, right: side };
+    if (!column) {
+      console.warn(`Column key not found: ${key}`);
+      return;
+    }
+
+    column?.eachCell(function (cell: any, rawNumber: any) {
+      if (rawNumber === 1) return;
+
+      cell.fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: "FFF1F5F9" },
+      };
+      cell.border = { top: side, bottom: side, left: side, right: side };
+    });
   });
+
+  // sheet.getColumn(9).eachCell(function (cell, rawNumber) {
+  //   if (rawNumber === 1) return;
+
+  //   cell.fill = {
+  //     type: "pattern",
+  //     pattern: "solid",
+  //     fgColor: { argb: "FFF1F5F9" },
+  //   };
+  //   cell.border = { top: side, bottom: side, left: side, right: side };
+  // });
 
   return (await workbook.xlsx.writeBuffer()) as ArrayBuffer;
 };

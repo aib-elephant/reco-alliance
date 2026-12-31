@@ -35,6 +35,9 @@ export async function GET() {
       endorsement_number: rc["Endorsements: Endorsement Number"],
       net_premium: rc["Net Premium"],
       new_brokerage_amount: rc["New Brokerage Amount"],
+      opportunity_process_name: rc["Opportunity Process: Name"],
+      endorsement_case_number: rc["Endorsements: Case Number"],
+      installment_name: rc["Policy Premium Installments: Installment Name"],
     }));
 
     return NextResponse.json(

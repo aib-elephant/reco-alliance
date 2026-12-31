@@ -50,7 +50,7 @@ const JobsRow = ({
       !isLoading &&
       !isError
     ) {
-      sendToMail("chetanbhalerao@elephant.in");
+      sendToMail("bhagvanshelake@allianceinsurance.in");
     }
   }, [companyName, rows, job]);
 
